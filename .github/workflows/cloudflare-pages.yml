@@ -1,31 +1,27 @@
-name: Deploy to Cloudflare Pages
+name: Cloudflare Pages legacy preflight only
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare-pages-production
-  cancel-in-progress: true
-
 jobs:
-  deploy:
-    name: Publish static site
-    runs-on: ubuntu-latest
+  preflight:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Show deployment source remote
-        run: git remote -v
-
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+      - uses: actions/checkout@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy . --project-name=djjessejay
+          persist-credentials: false
+      - name: Build and verify local candidate only
+        run: |
+          python3 -m unittest discover -s scripts -p test_build_mythos_pages.py -v
+          python3 scripts/build_mythos_pages.py build --out "$RUNNER_TEMP/mythos-candidate" > "$RUNNER_TEMP/mythos-report.json"
+          echo "No Wrangler deployment: correct project/domain mapping requires separate human review."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: legacy-cloudflare-preflight
+          path: |
+            ${{ runner.temp }}/mythos-candidate
+            ${{ runner.temp }}/mythos-report.json
+          if-no-files-found: error
